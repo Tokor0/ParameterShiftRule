@@ -1,0 +1,22 @@
+# The course config (../../helix/config.toml) with one difference: space-c.
+# languages.toml and the snippets are the shared ones, linked in beside this.
+
+# Helix cannot render a Lean infoview, but Lean reports the full goal state in
+# the text of its `unsolved goals` diagnostic, so inline diagnostics stand in
+# for it. See the course config for the longer story.
+[editor.inline-diagnostics]
+cursor-line = "hint"
+other-lines = "error"
+max-diagnostics = 12
+
+[editor]
+# Inline diagnostics already show the message; end-of-line copies would double it.
+end-of-line-diagnostics = "disable"
+# Abbreviations are short (\r, \in). The default of 2 can swallow them.
+completion-trigger-len = 1
+
+# Space-c: check the whole file. This is a Lake project, so plain `lean` would
+# not find Mathlib or our own modules -- `lake env` supplies their paths.
+# `:write` first, or you would be checking the file as it was on disk.
+[keys.normal.space]
+c = [":write", ":sh lake env lean %{buffer_name}"]
