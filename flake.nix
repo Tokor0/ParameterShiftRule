@@ -39,7 +39,7 @@
         let
           # The same patched hx-lsp as the course flake: the patch and its
           # rationale live in ../nix, next to the snippets it serves.
-          hx-lsp = pkgs.callPackage ../nix/hx-lsp.nix { };
+          hx-lsp = pkgs.callPackage nix/hx-lsp.nix { };
         in
         {
           packages = {

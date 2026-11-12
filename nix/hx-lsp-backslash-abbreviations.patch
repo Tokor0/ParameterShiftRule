@@ -1,0 +1,239 @@
+diff --git a/src/encoding.rs b/src/encoding.rs
+index f4cbb2f..13c3ce0 100644
+--- a/src/encoding.rs
++++ b/src/encoding.rs
+@@ -101,6 +101,33 @@ pub fn is_field(line: &RopeSlice, line_character_pos: usize) -> bool {
+     after_punctuation
+ }
+ 
++/// A backslash abbreviation before the cursor -- Lean's `\to`, `\alpha` -- as
++/// the text itself and its starting column.
++///
++/// Both the argument and the returned column are UTF-16 code units, so the
++/// result can go straight into an LSP `Range`. That only works because the
++/// scan stops at ASCII word characters: they are the whole abbreviation
++/// alphabet, and each of them is exactly one code unit wide.
++pub fn get_current_abbrev(line: &RopeSlice, line_character_pos: usize) -> Option<(String, usize)> {
++    let cursor = line.try_utf16_cu_to_char(line_character_pos).ok()?;
++
++    let stem = line
++        .chars_at(cursor)
++        .reversed()
++        .take_while(|&ch| ch.is_ascii_alphanumeric() || ch == '_')
++        .count();
++
++    let start = cursor.checked_sub(stem + 1)?;
++    if line.get_char(start) != Some('\\') {
++        return None;
++    }
++
++    Some((
++        String::from(line.slice(start..cursor)),
++        line_character_pos - (stem + 1),
++    ))
++}
++
+ pub fn get_current_word<'a>(line: &'a RopeSlice, line_character_pos: usize) -> Option<&'a str> {
+     if line_character_pos == 0 || line_character_pos > line.len_chars() {
+         return None;
+diff --git a/src/serve.rs b/src/serve.rs
+index a1a621b..2e21e85 100644
+--- a/src/serve.rs
++++ b/src/serve.rs
+@@ -7,13 +7,14 @@ use async_lsp::{
+     lsp_types::{
+         CodeAction, CodeActionKind, CodeActionOptions, CodeActionParams,
+         CodeActionProviderCapability, CodeActionResponse, ColorInformation,
+-        ColorProviderCapability, CompletionOptions, CompletionParams, CompletionResponse,
+-        DidChangeConfigurationParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+-        DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentColorParams,
+-        ExecuteCommandOptions, ExecuteCommandParams, InitializeParams, InitializeResult,
+-        PositionEncodingKind, SaveOptions, ServerCapabilities, ServerInfo,
+-        TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
+-        TextDocumentSyncSaveOptions, TextEdit, WorkDoneProgressOptions, WorkspaceEdit,
++        ColorProviderCapability, CompletionList, CompletionOptions, CompletionParams,
++        CompletionResponse, DidChangeConfigurationParams, DidChangeTextDocumentParams,
++        DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
++        DocumentColorParams, ExecuteCommandOptions, ExecuteCommandParams, InitializeParams,
++        InitializeResult, Position, PositionEncodingKind, Range, SaveOptions,
++        ServerCapabilities, ServerInfo, TextDocumentSyncCapability, TextDocumentSyncKind,
++        TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit,
++        WorkDoneProgressOptions, WorkspaceEdit,
+     },
+     panic::CatchUnwindLayer,
+     router::Router,
+@@ -31,7 +32,7 @@ use crate::{
+     action_inner::case_actions,
+     colors::extract_colors,
+     config::LspConfig,
+-    encoding::{get_current_word, get_range_content, is_field},
++    encoding::{get_current_abbrev, get_current_word, get_range_content, is_field},
+     markdown,
+     snippet::Snippets,
+     state::State,
+@@ -170,6 +171,11 @@ impl LanguageServer for Server {
+                     )),
+                     completion_provider: Some(CompletionOptions {
+                         resolve_provider: Some(false),
++                        // A backslash opens the menu for an abbreviation. Clients
++                        // that auto-trigger on word characters alone -- Helix --
++                        // otherwise cannot reach a snippet by the backslash its
++                        // prefix is named after.
++                        trigger_characters: Some(vec!["\\".to_string()]),
+                         ..Default::default()
+                     }),
+                     color_provider: Some(ColorProviderCapability::Simple(true)),
+@@ -274,18 +280,36 @@ impl LanguageServer for Server {
+             None => return Box::pin(async move { Ok(None) }),
+         };
+ 
+-        if is_field(&line, pos.character as usize) {
++        // A backslash abbreviation is a prefix to be matched, not a field
++        // access: `is_field` reads the backslash as punctuation and would
++        // reject it, the way it rejects any punctuation in front of a prefix.
++        let abbrev = get_current_abbrev(&line, pos.character as usize);
++
++        if abbrev.is_none() && is_field(&line, pos.character as usize) {
+             return Box::pin(async move { Ok(None) });
+         }
+ 
+         let mut cursor_word = String::new();
+ 
+-        let snippets = match get_current_word(&line, pos.character as usize) {
+-            Some(word) => {
+-                cursor_word = word.to_string();
++        // The edit for an abbreviation has to take the backslash with it, or
++        // accepting `\to` would leave `\→`. The range is only right for the
++        // text as it stands, which is why the response below is incomplete:
++        // the client re-asks on every keystroke and gets a fresh one.
++        let mut replace = None;
++
++        let snippets = match &abbrev {
++            Some((word, start)) => {
++                replace = Some(Range::new(Position::new(pos.line, *start as u32), pos));
++                cursor_word = word.clone();
+                 snippets.filter(word)
+             }
+-            None => snippets,
++            None => match get_current_word(&line, pos.character as usize) {
++                Some(word) => {
++                    cursor_word = word.to_string();
++                    snippets.filter(word)
++                }
++                None => snippets,
++            },
+         };
+ 
+         let clipboard_content = Self::get_clipboard_content();
+@@ -301,9 +325,17 @@ impl LanguageServer for Server {
+             clipboard: clipboard_content,
+         };
+ 
+-        let items = snippets.to_completion_items(&variable_init);
++        let items = snippets.to_completion_items(&variable_init, replace);
+ 
+-        Box::pin(async move { Ok(Some(CompletionResponse::Array(items))) })
++        Box::pin(async move {
++            Ok(Some(match replace {
++                Some(_) => CompletionResponse::List(CompletionList {
++                    is_incomplete: true,
++                    items,
++                }),
++                None => CompletionResponse::Array(items),
++            }))
++        })
+     }
+ 
+     fn code_action(
+diff --git a/src/snippet.rs b/src/snippet.rs
+index e7ad4b7..a3ba6f8 100644
+--- a/src/snippet.rs
++++ b/src/snippet.rs
+@@ -3,7 +3,9 @@ use std::{
+     path::{Path, PathBuf},
+ };
+ 
+-use async_lsp::lsp_types::{CompletionItem, CompletionItemKind};
++use async_lsp::lsp_types::{
++    CompletionItem, CompletionItemKind, CompletionTextEdit, Range, TextEdit,
++};
+ use parking_lot::Mutex;
+ use serde::{Deserialize, Serialize};
+ use std::sync::OnceLock;
+@@ -38,26 +40,53 @@ pub struct Snippet {
+     description: Option<StrOrSeq>,
+ }
+ 
+-fn to_completion_item(prefix: String, body: String, detail: String) -> CompletionItem {
+-    let mut c = CompletionItem::new_simple(prefix, detail);
++fn to_completion_item(
++    prefix: String,
++    body: String,
++    detail: String,
++    replace: Option<Range>,
++) -> CompletionItem {
++    let mut c = CompletionItem::new_simple(prefix.clone(), detail);
+     c.kind = Some(CompletionItemKind::SNIPPET);
+-    c.insert_text = Some(body);
++
++    match (replace, prefix.strip_prefix('\\')) {
++        // An abbreviation, with a range to replace: the edit covers the
++        // backslash as well as the stem. The client filters the open menu by
++        // the word characters before the cursor, which exclude the backslash,
++        // so the stem is what the item has to be filtered by -- and matching
++        // there is by prefix rather than fuzzy, which keeps these items above
++        // whatever else the editor is completing from.
++        (Some(range), Some(stem)) => {
++            c.filter_text = Some(stem.to_string());
++            c.text_edit = Some(CompletionTextEdit::Edit(TextEdit::new(range, body)));
++        }
++        _ => {
++            c.insert_text = Some(body);
++        }
++    }
++
+     c
+ }
+ 
+ impl Snippet {
+     /// 转换为 lsp 类型 CompletionItem
+-    fn to_completion_item(&self, variable_init: &VariableInit) -> Vec<CompletionItem> {
++    fn to_completion_item(
++        &self,
++        variable_init: &VariableInit,
++        replace: Option<Range>,
++    ) -> Vec<CompletionItem> {
+         let body = self.body.to_string();
+         let body = Variables::replace_all(&body, variable_init);
+ 
+         match &self.prefix {
+             StrOrSeq::String(s) => {
+-                [to_completion_item(s.to_owned(), body, self.description())].to_vec()
++                [to_completion_item(s.to_owned(), body, self.description(), replace)].to_vec()
+             }
+             StrOrSeq::Array(arr) => arr
+                 .iter()
+-                .map(|s| to_completion_item(s.to_owned(), body.to_owned(), self.description()))
++                .map(|s| {
++                    to_completion_item(s.to_owned(), body.to_owned(), self.description(), replace)
++                })
+                 .collect(),
+         }
+     }
+@@ -175,10 +204,14 @@ impl Snippets {
+     }
+ 
+     /// 转换 snippets 为 lsp 的提示类型
+-    pub fn to_completion_items(&self, variable_init: &VariableInit) -> Vec<CompletionItem> {
++    pub fn to_completion_items(
++        &self,
++        variable_init: &VariableInit,
++        replace: Option<Range>,
++    ) -> Vec<CompletionItem> {
+         self.snippets
+             .values()
+-            .map(|snippet| snippet.to_completion_item(variable_init))
++            .map(|snippet| snippet.to_completion_item(variable_init, replace))
+             .fold(Vec::<CompletionItem>::new(), |mut a, b| {
+                 a.extend(b);
+                 a
