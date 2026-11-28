@@ -1,3 +1,4 @@
-import Project.Gates
-import Project.Observables
+import Project.Exp
 import Project.ParametricUnitary
+import Project.ParametricHeisenberg
+import Project.ParameterShift
