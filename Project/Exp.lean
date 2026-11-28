@@ -3,8 +3,7 @@ import Mathlib
 variable {A : Type*} [CStarAlgebra A]
 
 /--
-The trigonometric function expansion of exp(i • θ • x) when x is self-adjoint and unitary,
-i.e., self-inverse.
+The trigonometric function expansion of exp(i • θ • x) when x is self-inverse, e.g. a self-adjoint unitary.
 
     exp(i • θ • x) = cos θ • 1 + i • sin θ • x
 -/

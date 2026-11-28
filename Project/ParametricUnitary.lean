@@ -12,7 +12,7 @@ variable {x : Fin L → selfAdjoint A} {θ : Fin L → ℝ}
 open List
 
 /--
-Parametric unitary U(x; θ) = ∏ᵢᴸ exp(i • Θᵢ • xᵢ) as a function A^L -> ℝ^L -> U.
+Parametric unitary U(x; θ) = ∏ᵢᴸ exp(i • θᵢ • xᵢ) as a function (selfAdjoint A)^L -> ℝ^L -> A.
 Index 0 is first applied layer.
 -/
 noncomputable def paramUnitary (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) : A :=
@@ -109,11 +109,11 @@ lemma paramUnitary_eq_map_prod :
   unfold paramUnitary
   simp only [ofFn_eq_map, Submonoid.coe_list_prod, <- map_reverse, map_map, Function.comp_def]
 
-/--Take first l layers in order of application. Excludes the layer l.-/
+/-- Take first l layers in order of application. Excludes the layer l.-/
 noncomputable def paramUnitaryTake (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) (l : Fin L) : A :=
     (map (fun i => (selfAdjoint.expUnitary (θ i • x i) : A)) (drop (L - l) (finRange L).reverse)).prod
   
-/--Drop first l layers in order of application. Includes the layer l.-/
+/-- Drop first l layers in order of application. Includes the layer l.-/
 noncomputable def paramUnitaryDrop (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) (l : Fin L) : A :=
     (map (fun i => (selfAdjoint.expUnitary (θ i • x i) : A)) (take (L - l) (finRange L).reverse)).prod
     
@@ -129,7 +129,7 @@ lemma paramUnitary_eq_drop_mul_take (i : Fin L) :
   rw [paramUnitary_eq_map_prod]
   simp only [map_reverse]
 
-/--paramUnitaryTake i is invariant under shifting the i:th parameter.-/
+/-- paramUnitaryTake i is invariant under shifting the i-th parameter.-/
 lemma paramUnitaryTake_add_single {α : ℝ} {i : Fin L} :
   paramUnitaryTake x (θ + Pi.single i α) i = paramUnitaryTake x θ i := by
   unfold paramUnitaryTake
@@ -142,7 +142,7 @@ lemma paramUnitaryTake_add_single {α : ℝ} {i : Fin L} :
   simp only [<- h_get_i', Fin.ne_iff_vne, Fin.val_cast]
   omega
 
-/--Shifting i:th parameter of paramUnitaryDrop i is equal to multiplication by a constant.-/
+/-- Shifting i-th parameter of paramUnitaryDrop i is equal to multiplication by a constant.-/
 lemma paramUnitaryDrop_add_single {α : ℝ} {i : Fin L} :
     paramUnitaryDrop x (θ + Pi.single i α) i = paramUnitaryDrop x θ i * selfAdjoint.expUnitary (α • x i)
   := by
@@ -169,7 +169,7 @@ lemma paramUnitaryDrop_add_single {α : ℝ} {i : Fin L} :
   simp only [<- h_get_i', Fin.ne_iff_vne, Fin.val_cast]
   omega
    
-/--Shifting the i:th parameter is equal to inserting a multiplication by a constant.-/
+/-- Shifting the i-th parameter is equal to inserting a multiplication by a constant.-/
 lemma paramUnitary_add_single {α : ℝ} {i : Fin L} :
     paramUnitary x (θ + Pi.single i α)
     = paramUnitaryDrop x θ i * selfAdjoint.expUnitary (α • x i) * paramUnitaryTake x θ i := by

@@ -8,7 +8,7 @@ variable {O : selfAdjoint A} {x : Fin L → selfAdjoint A} {θ : Fin L → ℝ}
 /--
 A self-adjoint operator conjugated by a parametric unitary of the form
 
-    U(x; θ) = ∏ᵢᴸ exp(i • Θᵢ • xᵢ).
+    U(x; θ) = ∏ᵢᴸ exp(i • θᵢ • xᵢ).
 
 This is the operator O evolved by the unitary U(θ) in the Heisenberg picture.
 -/
