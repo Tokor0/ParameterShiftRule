@@ -64,31 +64,30 @@ lemma hasFDerivAt_paramHeisenberg :
   simp only [add_comm, Finset.mul_sum, mul_smul_comm, Finset.sum_add_distrib,
     Finset.sum_mul, smul_mul_assoc]
 
+private lemma h_commutator {U V : A} {x : selfAdjoint A} {a : ℝ} :
+    star U * a • ((1 : A) - Complex.I • (x : A)) * star V * (O : A) * V *
+      a • ((1 : A) + Complex.I • (x : A)) * U -
+    star U * a • ((1 : A) + Complex.I • (x : A)) * star V * (O : A) * V *
+      a • ((1 : A) - Complex.I • (x : A)) * U
+    = 2 • a • a • Complex.I • star U * (star V * O * V * x - x * star V * O * V) * U := by
+  have h_commutator' (y : A) :
+    star U * a • ((1 : A) - y) * star V * (O : A) * V * a • ((1 : A) + y) * U -
+    star U * a • ((1 : A) + y) * star V * (O : A) * V * a • ((1 : A) - y) * U
+    = 2 • a • a • star U * (star V * O * V * y - y * star V * O * V) * U
+    := by
+      simp only [Algebra.mul_smul_comm, Algebra.smul_mul_assoc, nsmul_eq_mul,
+        Nat.cast_ofNat, <- smul_sub]
+      congr
+      noncomm_ring
+  rw [h_commutator' (Complex.I • x)]
+  simp only [mul_smul_comm, smul_mul_assoc, <- smul_sub, smul_comm Complex.I]
+
 lemma hasFDerivAt_paramHeisenberg' (h : ∀ i, (x i : A) * x i = 1):
     HasFDerivAt (paramHeisenberg O x)
       (∑ i : Fin L,
         (ContinuousLinearMap.proj (R := ℝ) i).smulRight
         (paramHeisenberg O x (θ + Pi.single i (π / 4)) - paramHeisenberg O x (θ - Pi.single i (π / 4)))
       ) θ := by
-    -- Evil algebra, might move to a new file
-    have h_commutator {U V : A} {x : selfAdjoint A} {a : ℝ} :
-      star U * a • ((1 : A) - Complex.I • (x : A)) * star V * (O : A) * V *
-        a • ((1 : A) + Complex.I • (x : A)) * U -
-      star U * a • ((1 : A) + Complex.I • (x : A)) * star V * (O : A) * V *
-        a • ((1 : A) - Complex.I • (x : A)) * U
-      = 2 • a • a • Complex.I • star U * (star V * O * V * x - x * star V * O * V) * U
-      := by
-      have h_commutator' (y : A) :
-        star U * a • ((1 : A) - y) * star V * (O : A) * V * a • ((1 : A) + y) * U -
-        star U * a • ((1 : A) + y) * star V * (O : A) * V * a • ((1 : A) - y) * U
-        = 2 • a • a • star U * (star V * O * V * y - y * star V * O * V) * U
-        := by
-          simp only [Algebra.mul_smul_comm, Algebra.smul_mul_assoc, nsmul_eq_mul,
-            Nat.cast_ofNat, <- smul_sub]
-          congr
-          noncomm_ring
-      rw [h_commutator' (Complex.I • x)]
-      simp only [mul_smul_comm, smul_mul_assoc, <- smul_sub, smul_comm Complex.I]
 
     refine hasFDerivAt_paramHeisenberg.congr_fderiv ?_
     refine Finset.sum_congr rfl fun i _ => ?_
