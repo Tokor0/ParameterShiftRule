@@ -5,6 +5,18 @@ import Project.ParametricHeisenberg
 variable {n L : ℕ} {A : Type*} [CStarAlgebra A]
          {O : selfAdjoint A} {x : Fin L → selfAdjoint A} {θ : Fin L → ℝ} open Real
 
+/--
+The parameter shift rule as a general statement about a continuous linear map ω
+and a pararmetrically Heisenberg evolved operators in a C*-algebra.
+
+    ∇_θ ω(U†(θ) * O * U(Θ)) =
+      ∑ᵢ ω(U†(θ + (π / 4) • eᵢ) * O * U(θ + (π / 4) • eᵢ))
+         - ω(U†(θ - (π / 4) • eᵢ) * O * U(θ - (π / 4) • eᵢ))
+
+where
+
+    U(x; θ) = ∏ᵢᴸ exp(i • Θᵢ • xᵢ)
+-/
 theorem parameterShiftRule (ω : A →L[ℂ] ℂ) (h : ∀ i, (x i : A) * x i = 1) :
     HasFDerivAt (ω ∘ (paramHeisenberg O x))
     (∑ i : Fin L,

@@ -5,6 +5,13 @@ import Project.Exp
 variable {A : Type*} {L : ℕ} [CStarAlgebra A]
 variable {O : selfAdjoint A} {x : Fin L → selfAdjoint A} {θ : Fin L → ℝ}
 
+/--
+A self-adjoint operator conjugated by a parametric unitary of the form
+
+    U(x; θ) = ∏ᵢᴸ exp(i • Θᵢ • xᵢ).
+
+This is the operator O evolved by the unitary U(θ) in the Heisenberg picture.
+-/
 noncomputable def paramHeisenberg (O : selfAdjoint A) (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) : A :=
   star (paramUnitary x θ : A) * O * paramUnitary x θ 
 
@@ -89,7 +96,6 @@ lemma hasFDerivAt_paramHeisenberg' (h : ∀ i, (x i : A) * x i = 1):
     unfold paramHeisenberg
     ext v
 
-    -- Absolute simp slop
     simp only [Algebra.mul_smul_comm, Algebra.smul_mul_assoc, star_smul, RCLike.star_def,
       Complex.conj_I, star_mul, selfAdjoint.star_val_eq, neg_smul, neg_mul,
       ContinuousLinearMap.smulRight_apply, ContinuousLinearMap.proj_apply, smul_add, smul_neg]
@@ -117,10 +123,10 @@ lemma hasFDerivAt_paramHeisenberg' (h : ∀ i, (x i : A) * x i = 1):
       star_trivial,
     ]
     congr 1
-    simp only [neg_smul, <- sub_eq_add_neg, <- mul_assoc, h_commutator, --Huge, humongous even
+    simp only [neg_smul, <- sub_eq_add_neg, <- mul_assoc, h_commutator,
       paramUnitary_eq_drop_mul_take i, star_mul,
       <- Nat.cast_smul_eq_nsmul ℝ, smul_smul]
-    ring_nf; norm_num; noncomm_ring -- GOATed tactics
+    ring_nf; norm_num; noncomm_ring
       
 lemma fderiv_paramHeisenberg' (h : ∀ i, (x i : A) * x i = 1):
     fderiv ℝ (paramHeisenberg O x) θ =

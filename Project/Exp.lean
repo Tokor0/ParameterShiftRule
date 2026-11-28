@@ -2,6 +2,12 @@ import Mathlib
 
 variable {A : Type*} [CStarAlgebra A]
 
+/--
+The trigonometric function expansion of exp(i • θ • x) when x is self-adjoint and unitary,
+i.e., self-inverse.
+
+    exp(i • θ • x) = cos θ • 1 + i • sin θ • x
+-/
 lemma exp_eq_cos_add_sin {θ : ℝ} {x : A} (h : x * x = 1) :
       NormedSpace.exp (Complex.I • θ • x) = (Real.cos θ : ℂ) • 1 + (Complex.I * Real.sin θ) • x := by
   let +nondep : NormedAlgebra ℚ A := .restrictScalars ℚ ℂ A

@@ -11,7 +11,9 @@ variable {L : ℕ} {A : Type*} [CStarAlgebra A]
 variable {x : Fin L → selfAdjoint A} {θ : Fin L → ℝ}
 open List
 
-/-- Parametric unitary as ℝ^L -> U. Index 0 is first applied layer.
+/--
+Parametric unitary U(x; θ) = ∏ᵢᴸ exp(i • Θᵢ • xᵢ) as a function A^L -> ℝ^L -> U.
+Index 0 is first applied layer.
 -/
 noncomputable def paramUnitary (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) : A :=
   (ofFn (fun i => selfAdjoint.expUnitary (θ i • x i))).reverse.prod
@@ -63,16 +65,7 @@ lemma paramUnitary_add {L' : ℕ} {x : Fin (L + L') → selfAdjoint A} {θ : Fin
       Fin.castSucc_castAdd, Fin.natAdd_last]
 
 lemma paramUnitary_mem_unitary : paramUnitary x θ ∈ unitary A := by
-  -- Really, it's funny
   exact SetLike.coe_mem _
-  -- simp only [paramUnitary]
-  -- induction L with
-  -- | zero => simp only [paramUnitary_zero, one_mem]
-  -- | succ L ih =>
-  --   simp only [paramUnitary_succ]
-  --   refine mul_mem ?_ ?_
-  --   . exact ih
-  --   . exact SetLike.coe_mem (selfAdjoint.expUnitary (θ 0 • x 0))
 
 @[fun_prop]
 lemma continuous_paramUnitary :
@@ -93,25 +86,21 @@ lemma continuous_paramUnitary :
 @[fun_prop]
 lemma differentiable_paramUnitary :
     Differentiable ℝ (paramUnitary x) := by
-  -- let +nondep : NormedAlgebra ℚ A := .restrictScalars ℚ ℂ A
   induction L with
   | zero => exact differentiable_const _
   | succ L ih =>
     show Differentiable ℝ fun θ => paramUnitary x θ
     simp only [paramUnitary_succ, selfAdjoint.expUnitary_coe, selfAdjoint.val_smul]
     refine Differentiable.mul ?_ ?_
-    .
-      have h : Differentiable ℝ fun (θ : Fin (L + 1) → ℝ) (i : Fin L) => θ i.succ := by fun_prop
+    . have h : Differentiable ℝ fun (θ : Fin (L + 1) → ℝ) (i : Fin L) => θ i.succ := by fun_prop
       exact ih.comp h
-    .
-      simp only [smul_comm Complex.I]
+    . simp only [smul_comm Complex.I]
       -- Split into a composition this way, so we can use some convenient lemmas
       refine Differentiable.comp
         (g := fun t : ℝ => NormedSpace.exp (t • Complex.I • (x 0 : A)))
         (f := fun θ : Fin (L + 1) -> ℝ => θ 0) ?_ ?_
       . exact differentiable_exp_smul_const ℝ ((Complex.I • x 0) : A)
       . exact differentiable_apply 0
-
 
 lemma paramUnitary_eq_map_prod :
     paramUnitary x =
@@ -120,11 +109,11 @@ lemma paramUnitary_eq_map_prod :
   unfold paramUnitary
   simp only [ofFn_eq_map, Submonoid.coe_list_prod, <- map_reverse, map_map, Function.comp_def]
 
--- Taking means retaining the first l layers that would be applied,
--- dropping means discarding the first l layers that would be applied.
+/--Take first l layers in order of application. Excludes the layer l.-/
 noncomputable def paramUnitaryTake (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) (l : Fin L) : A :=
     (map (fun i => (selfAdjoint.expUnitary (θ i • x i) : A)) (drop (L - l) (finRange L).reverse)).prod
   
+/--Drop first l layers in order of application. Includes the layer l.-/
 noncomputable def paramUnitaryDrop (x : Fin L → selfAdjoint A) (θ : Fin L → ℝ) (l : Fin L) : A :=
     (map (fun i => (selfAdjoint.expUnitary (θ i • x i) : A)) (take (L - l) (finRange L).reverse)).prod
     
@@ -140,6 +129,7 @@ lemma paramUnitary_eq_drop_mul_take (i : Fin L) :
   rw [paramUnitary_eq_map_prod]
   simp only [map_reverse]
 
+/--paramUnitaryTake i is invariant under shifting the i:th parameter.-/
 lemma paramUnitaryTake_add_single {α : ℝ} {i : Fin L} :
   paramUnitaryTake x (θ + Pi.single i α) i = paramUnitaryTake x θ i := by
   unfold paramUnitaryTake
@@ -152,6 +142,7 @@ lemma paramUnitaryTake_add_single {α : ℝ} {i : Fin L} :
   simp only [<- h_get_i', Fin.ne_iff_vne, Fin.val_cast]
   omega
 
+/--Shifting i:th parameter of paramUnitaryDrop i is equal to multiplication by a constant.-/
 lemma paramUnitaryDrop_add_single {α : ℝ} {i : Fin L} :
     paramUnitaryDrop x (θ + Pi.single i α) i = paramUnitaryDrop x θ i * selfAdjoint.expUnitary (α • x i)
   := by
@@ -162,7 +153,7 @@ lemma paramUnitaryDrop_add_single {α : ℝ} {i : Fin L} :
   unfold paramUnitaryDrop
 
   simp only [map_take, h_succ_i]
-  -- I have no clue why simp doesn't work for this
+  -- I have no clue why simp didn't work for this
   rw [prod_take_succ _ _ (by simp; omega)]
   rw [prod_take_succ _ _ (by simp; omega)]
   simp only [map_reverse, getElem_reverse, length_map, length_finRange, h_getElem_i,
@@ -171,14 +162,14 @@ lemma paramUnitaryDrop_add_single {α : ℝ} {i : Fin L} :
   congr 2
   simp only [take_reverse, length_map, length_finRange, reverse_inj, h_drop_i, <- map_drop];
   refine map_congr_left fun i' hi' => ?_
-  -- This rewrite is pretty awesome sauce, now the goal is just i' ≠ i
+  -- This rewrite turns the goal to just i' ≠ i
   rw [Pi.single_eq_of_ne ?_, zero_smul, selfAdjoint.expUnitary_zero, OneMemClass.coe_one, mul_one]
   obtain ⟨j, hj, h_get_i'⟩ := mem_drop_iff_getElem.mp hi'
   simp only [getElem_finRange] at h_get_i'
   simp only [<- h_get_i', Fin.ne_iff_vne, Fin.val_cast]
   omega
    
--- This makes me enjoy Lean
+/--Shifting the i:th parameter is equal to inserting a multiplication by a constant.-/
 lemma paramUnitary_add_single {α : ℝ} {i : Fin L} :
     paramUnitary x (θ + Pi.single i α)
     = paramUnitaryDrop x θ i * selfAdjoint.expUnitary (α • x i) * paramUnitaryTake x θ i := by
@@ -189,7 +180,6 @@ lemma paramUnitary_sub_single {α : ℝ} {i : Fin L} :
     = paramUnitaryDrop x θ i * selfAdjoint.expUnitary (-α • x i) * paramUnitaryTake x θ i := by
   simp only [sub_eq_add_neg, <- Pi.single_neg, paramUnitary_add_single]
 
--- Monstrous
 lemma hasFDerivAt_paramUnitary :
     HasFDerivAt (paramUnitary x)
       (∑ i : Fin L, (ContinuousLinearMap.proj (R := ℝ) i).smulRight (paramUnitaryPartial x θ i)) θ := by
@@ -234,7 +224,6 @@ lemma hasFDerivAt_paramUnitary :
   -- Each term of the sums is equal -> the sum is equal
   refine Finset.sum_congr rfl fun i _ => ?_
   ext v
-  -- simp? is busted B)
   simp only [smul_apply, ContinuousLinearMap.smulRight_apply, ContinuousLinearMap.proj_apply,
     smul_eq_mul, Algebra.mul_smul_comm, MulOpposite.smul_eq_mul_unop, MulOpposite.unop_op,
     Algebra.smul_mul_assoc]
@@ -243,8 +232,7 @@ lemma hasFDerivAt_paramUnitary :
   congr 2
   simp only [<- h_drop_index]
   rw [prod_take_succ]
-  . 
-    have h_rev_eq {i : Fin L} : Fin.rev (n := L) ⟨L - (i + 1), (by omega)⟩ = i := by ext; simp; omega
+  . have h_rev_eq {i : Fin L} : Fin.rev (n := L) ⟨L - (i + 1), (by omega)⟩ = i := by ext; simp; omega
     rw [
       getElem_map (fun i : Fin L => NormedSpace.exp (θ i.rev • Complex.I • (x i.rev : A))),
       getElem_finRange (by simp only [length_finRange]; omega),
@@ -252,11 +240,9 @@ lemma hasFDerivAt_paramUnitary :
       h_rev_eq
     ]
     simp only [mul_assoc]
-  .
-    simp only [length_map, length_finRange]
+  . simp only [length_map, length_finRange]
     omega
 
--- Absolute peak
 lemma fderiv_paramUnitary :
     fderiv ℝ (paramUnitary x) θ =
       ∑ i : Fin L, (ContinuousLinearMap.proj (R := ℝ) i).smulRight (paramUnitaryPartial x θ i) :=
