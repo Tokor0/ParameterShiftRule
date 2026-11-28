@@ -30,13 +30,13 @@ theorem parameterShiftRule (ω : A →L[ℂ] ℂ) (h : ∀ i, (x i : A) * x i = 
     map_sub, Complex.real_smul]
 
 /--
-The parameter shift rule as along a single coordinate.
+The parameter shift rule along a single coordinate.
 
     (∂/∂θᵢ) ω(U†(θ) * O * U(θ)) =
       ω(U†(θ + (π / 4) • eᵢ) * O * U(θ + (π / 4) • eᵢ))
          - ω(U†(θ - (π / 4) • eᵢ) * O * U(θ - (π / 4) • eᵢ))
 -/
-theorem parameterShiftRule_single (ω : A →L[ℂ] ℂ) (h : ∀ i, (x i : A) * x i = 1) (i : Fin L) :
+theorem parameterShiftRule_line (ω : A →L[ℂ] ℂ) (h : ∀ i, (x i : A) * x i = 1) (i : Fin L) :
     HasLineDerivAt ℝ (ω ∘ (paramHeisenberg O x))
       (ω (paramHeisenberg O x (θ + Pi.single i (π / 4))) -
       ω (paramHeisenberg O x (θ - Pi.single i (π / 4)))) θ (Pi.single i 1) := by
